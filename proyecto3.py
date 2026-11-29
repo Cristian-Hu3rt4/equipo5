@@ -3,34 +3,14 @@ from tkinter import ttk, messagebox, filedialog
 from datetime import datetime
 import mysql.connector
 
-<<<<<<< HEAD
-=======
-''' base de datos
-CREATE DATABASE IF NOT EXISTS escuela_nezahualcoyotl;
-USE escuela_nezahualcoyotl;
-
-CREATE TABLE alumnos (id VARCHAR(20) PRIMARY KEY, nombre VARCHAR(100) NOT NULL, grupo VARCHAR(10) NOT NULL);
-CREATE TABLE docentes (id VARCHAR(20) PRIMARY KEY, nombre VARCHAR(100) NOT NULL, materia VARCHAR(50) NOT NULL, correo VARCHAR(100));
-CREATE TABLE asistencias (fecha DATE NOT NULL, matricula VARCHAR(20) NOT NULL, estado VARCHAR(20) NOT NULL, PRIMARY KEY (fecha, matricula));
-CREATE TABLE incidencias (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATE NOT NULL, matricula VARCHAR(20), alumno VARCHAR(150), tipo VARCHAR(50), descripcion TEXT);
-CREATE TABLE justificantes (id INT AUTO_INCREMENT PRIMARY KEY, matricula VARCHAR(20), fecha DATE, motivo TEXT);
-CREATE TABLE  reportes (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATE, titulo VARCHAR(150), responsable VARCHAR(50), contenido TEXT);
-CREATE TABLE cartas (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATE, alumno VARCHAR(100), tutor VARCHAR(100), grupo VARCHAR(10), motivo TEXT, texto TEXT);
-
-INSERT INTO alumnos VALUES ('240101','Sofia Hernandez Ruiz','5° B'),('240102','Diego Castillo Lopez','5° B'),('240103','Valeria Mendoza Perez','5° B'),('240104','Emiliano Torres Garcia','5° B'),('240105','Renata Juarez Martinez','5° B');
-INSERT INTO docentes VALUES ('D001','Laura Martinez','Español','laura@nezahualcoyotl.edu.mx'),('D002','Carlos Gomez','Matematicas','carlos@nezahualcoyotl.edu.mx');
-'''
-
->>>>>>> 5d04f61aaa876de187c4a990f51e1bd2bd90c3e0
+# --- CONEXION A MYSQL ---
+# Si usas XAMPP deja password = ""
+# Si usas Workbench pon la contraseña que pusiste al instalar
 DB_CONFIG = {
     "host": "localhost",
     "user": "root",
     "password": "",
-<<<<<<< HEAD
-    "database": "escuela_nezahualcoyotl1"
-=======
     "database": "escuela_nezahualcoyotl"
->>>>>>> 5d04f61aaa876de187c4a990f51e1bd2bd90c3e0
 }
 
 def conectar():
@@ -250,7 +230,7 @@ def entrada_login(parent, nombre, valor="", password=False):
 
 pantalla_login.columnconfigure(0, weight=1); pantalla_login.rowconfigure(0, weight=1)
 tarjeta = tk.Frame(pantalla_login, bg=BLANCO, highlightbackground=GRIS_SUAVE, highlightthickness=1)
-tarjeta.grid(row=0, column=0, padx=28, pady=28, sticky="nsew"); tarjeta.columnconfigure(1, weight=1)
+tarjeta.grid(row=0, column=0, padx=0, pady=0, sticky="nsew"); tarjeta.columnconfigure(1, weight=1); tarjeta.rowconfigure(0, weight=1)
 lateral = tk.Frame(tarjeta, bg=AZUL, width=340); lateral.grid(row=0, column=0, sticky="nsew"); lateral.grid_propagate(False)
 tk.Label(lateral, text="◆", bg=AZUL, fg=DORADO, font=("Segoe UI", 52, "bold")).pack(pady=(70, 10))
 tk.Label(lateral, text="ESCUELA PRIMARIA\nNEZAHUALCOYOTL", bg=AZUL, fg=BLANCO, font=("Segoe UI", 17, "bold"), justify="center").pack()
@@ -258,12 +238,12 @@ tk.Label(lateral, text="Sistema de Gestion Academica", bg=AZUL, fg="#cbd5e1", fo
 form_login = tk.Frame(tarjeta, bg=BLANCO); form_login.grid(row=0, column=1, sticky="nsew", padx=38, pady=38)
 tk.Label(form_login, text="Bienvenido de nuevo", bg=BLANCO, fg=AZUL, font=("Segoe UI", 22, "bold")).pack(anchor="w")
 tk.Label(form_login, text="Acceso para docentes", bg=BLANCO, fg=GRIS, font=("Segoe UI", 10)).pack(anchor="w", pady=(3, 20))
-usuario_doc = entrada_login(form_login, "USUARIO", "docente.lmartinez")
-clave_doc = entrada_login(form_login, "CONTRASENA", "12345678", True)
+usuario_doc = entrada_login(form_login, "CORREO O USUARIO")
+clave_doc = entrada_login(form_login, "CONTRASENA", "", True)
 def entrar_docente():
     if usuario_doc.get().strip() and clave_doc.get(): abrir_app("docente", "Listas")
     else: messagebox.showwarning("Acceso", "Completa usuario y contrasena.")
-boton(form_login, "Ingresar al Sistema", entrar_docente).pack(fill="x", pady=(22, 10))
+boton(form_login, "Ingresar al Sistema", entrar_docente, padx=12).pack(anchor="w", pady=(22, 10))
 boton(form_login, "Acceso de Direccion", lambda: cambiar_pantalla(pantalla_director_login), color=BLANCO, fg=AZUL).pack(anchor="w")
 
 caja_dir = tk.Frame(pantalla_director_login, bg=BLANCO, highlightbackground=DORADO, highlightthickness=2)
