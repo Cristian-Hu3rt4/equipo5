@@ -578,3 +578,5 @@ def vista_cartas(parent):
 
 cambiar_pantalla(pantalla_login)
 root.mainloop()
+
+
