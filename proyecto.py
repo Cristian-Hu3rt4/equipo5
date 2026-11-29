@@ -27,28 +27,66 @@ def datos_iniciales():
         "cartas": []
     }
 
+
 def cargar_datos():
     datos = datos_iniciales()
     try:
         con = conectar()
         cur = con.cursor(dictionary=True)
+
+        # Cargar alumnos
         cur.execute("SELECT * FROM alumnos")
         datos["alumnos"] = cur.fetchall()
+
+        # Asignar número de lista a alumnos antiguos que no tengan uno
+        for grupo_actual in sorted(set(a["grupo"] for a in datos["alumnos"])):
+            alumnos_grupo = [
+                a for a in datos["alumnos"]
+                if a["grupo"] == grupo_actual
+            ]
+
+            alumnos_grupo.sort(key=lambda a: a["nombre"].casefold())
+
+            numeros_usados = [
+                a["numero_lista"] for a in alumnos_grupo
+                if a.get("numero_lista") is not None
+            ]
+
+            siguiente = max(numeros_usados, default=0) + 1
+
+            for a in alumnos_grupo:
+                if a.get("numero_lista") is None:
+                    a["numero_lista"] = siguiente
+                    cur.execute(
+                        "UPDATE alumnos SET numero_lista = %s WHERE id = %s",
+                        (siguiente, a["id"])
+                    )
+                    siguiente += 1
+
+        con.commit()
+
+        # Cargar docentes
         cur.execute("SELECT * FROM docentes")
         datos["docentes"] = cur.fetchall()
 
+        # Cargar asistencias
         cur.execute("SELECT fecha, matricula, estado FROM asistencias")
         for r in cur.fetchall():
             f = r["fecha"].strftime("%Y-%m-%d") if hasattr(r["fecha"], "strftime") else str(r["fecha"])
             datos["asistencias"].setdefault(f, {})[r["matricula"]] = r["estado"]
 
+        # Cargar incidencias
         cur.execute("SELECT * FROM incidencias")
         for r in cur.fetchall():
             datos["incidencias"].append({
                 "fecha": r["fecha"].strftime("%Y-%m-%d") if hasattr(r["fecha"], "strftime") else str(r["fecha"]),
-                "matricula": r["matricula"], "alumno": r["alumno"],
-                "tipo": r["tipo"], "descripcion": r["descripcion"]
+                "matricula": r["matricula"],
+                "alumno": r["alumno"],
+                "tipo": r["tipo"],
+                "descripcion": r["descripcion"]
             })
+
+        # Cargar justificantes
         cur.execute("SELECT * FROM justificantes")
         for r in cur.fetchall():
             datos["justificantes"].append({
@@ -56,34 +94,65 @@ def cargar_datos():
                 "fecha": r["fecha"].strftime("%Y-%m-%d") if hasattr(r["fecha"], "strftime") else str(r["fecha"]),
                 "motivo": r["motivo"]
             })
+
+        # Cargar reportes
         cur.execute("SELECT * FROM reportes")
         for r in cur.fetchall():
             datos["reportes"].append({
                 "fecha": r["fecha"].strftime("%Y-%m-%d") if hasattr(r["fecha"], "strftime") else str(r["fecha"]),
-                "titulo": r["titulo"], "responsable": r["responsable"], "contenido": r["contenido"]
+                "titulo": r["titulo"],
+                "responsable": r["responsable"],
+                "contenido": r["contenido"]
             })
+
+        # Cargar cartas
         cur.execute("SELECT * FROM cartas")
         for r in cur.fetchall():
             datos["cartas"].append({
                 "fecha": r["fecha"].strftime("%Y-%m-%d") if hasattr(r["fecha"], "strftime") else str(r["fecha"]),
-                "alumno": r["alumno"], "tutor": r["tutor"], "grupo": r["grupo"],
-                "motivo": r["motivo"], "texto": r["texto"]
+                "alumno": r["alumno"],
+                "tutor": r["tutor"],
+                "grupo": r["grupo"],
+                "motivo": r["motivo"],
+                "texto": r["texto"]
             })
+
         con.close()
+
     except Exception as e:
-        messagebox.showwarning("MySQL", f"No se pudo conectar a MySQL:\n{e}\nRevisa DB_CONFIG y que la base exista.")
+        messagebox.showwarning(
+            "MySQL",
+            f"No se pudo conectar a MySQL:\n{e}\nRevisa DB_CONFIG y que la base exista."
+        )
+
     return datos
 
 datos = cargar_datos()
-
 def guardar_datos():
     try:
         con = conectar()
         cur = con.cursor()
+
         cur.execute("DELETE FROM alumnos")
+
         for a in datos["alumnos"]:
-            cur.execute("INSERT INTO alumnos (id, nombre, grupo) VALUES (%s,%s,%s)", (a["id"], a["nombre"], a["grupo"]))
+            cur.execute(
+                "INSERT INTO alumnos (id, nombre, grupo, numero_lista) VALUES (%s,%s,%s,%s)",
+                (
+                    a["id"],
+                    a["nombre"],
+                    a["grupo"],
+                    a.get("numero_lista")
+                )
+            )
+
         cur.execute("DELETE FROM docentes")
+
+        for d in datos["docentes"]:
+            cur.execute(
+                "INSERT INTO docentes (id, nombre, materia, correo) VALUES (%s,%s,%s,%s)",
+                (d["id"], d["nombre"], d["materia"], d["correo"])
+            )
         for d in datos["docentes"]:
             cur.execute("INSERT INTO docentes (id, nombre, materia, correo) VALUES (%s,%s,%s,%s)", (d["id"], d["nombre"], d["materia"], d["correo"]))
         cur.execute("DELETE FROM asistencias")
@@ -111,6 +180,31 @@ def hoy(): return datetime.now().strftime("%Y-%m-%d")
 def fecha_bonita(fecha):
     try: return datetime.strptime(fecha, "%Y-%m-%d").strftime("%d/%m/%Y")
     except ValueError: return fecha
+def siguiente_numero_lista(grupo):
+    numeros = [
+        a.get("numero_lista")
+        for a in datos["alumnos"]
+        if a.get("grupo") == grupo and a.get("numero_lista") is not None
+    ]
+    return max(numeros, default=0) + 1
+
+
+def ordenar_alumnos():
+    return sorted(
+        datos["alumnos"],
+        key=lambda a: (
+            a.get("grupo", ""),
+            a.get("numero_lista") or 999999,
+            a.get("nombre", "").casefold()
+        )
+    )
+
+
+def ordenar_docentes():
+    return sorted(
+        datos.get("docentes", []),
+        key=lambda d: d.get("nombre", "").casefold()
+    )
 
 AZUL = "#0f2c61"
 DORADO = "#c9a86a"
@@ -255,6 +349,7 @@ form_dir = tk.Frame(caja_dir, bg=BLANCO); form_dir.pack(fill="x", padx=45, pady=
 nombre_dir = entrada_login(form_dir, "NOMBRE DE USUARIO")
 correo_dir = entrada_login(form_dir, "CORREO INSTITUCIONAL")
 clave_dir = entrada_login(form_dir, "CONTRASENA DIRECTIVA", "", True)
+
 def entrar_director():
     if nombre_dir.get().strip() and correo_dir.get().strip() and clave_dir.get(): abrir_app("director", "Resumen")
     else: messagebox.showwarning("Acceso", "Completa todos los campos.")
