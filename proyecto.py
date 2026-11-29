@@ -252,9 +252,9 @@ tk.Label(caja_dir, text="◆", bg=BLANCO, fg=DORADO, font=("Segoe UI", 32, "bold
 tk.Label(caja_dir, text="ESCUELA NEZAHUALCOYOTL", bg=BLANCO, fg=AZUL, font=("Segoe UI", 15, "bold")).pack()
 tk.Label(caja_dir, text="PANEL DIRECTIVO", bg=AZUL, fg=BLANCO, font=("Segoe UI", 9, "bold"), padx=15, pady=5).pack(pady=10)
 form_dir = tk.Frame(caja_dir, bg=BLANCO); form_dir.pack(fill="x", padx=45, pady=5)
-nombre_dir = entrada_login(form_dir, "NOMBRE DE USUARIO", "Dir. Alejandro Torres")
-correo_dir = entrada_login(form_dir, "CORREO INSTITUCIONAL", "direccion@nezahualcoyotl.edu.mx")
-clave_dir = entrada_login(form_dir, "CONTRASENA DIRECTIVA", "12345678", True)
+nombre_dir = entrada_login(form_dir, "NOMBRE DE USUARIO")
+correo_dir = entrada_login(form_dir, "CORREO INSTITUCIONAL")
+clave_dir = entrada_login(form_dir, "CONTRASENA DIRECTIVA", "", True)
 def entrar_director():
     if nombre_dir.get().strip() and correo_dir.get().strip() and clave_dir.get(): abrir_app("director", "Resumen")
     else: messagebox.showwarning("Acceso", "Completa todos los campos.")
