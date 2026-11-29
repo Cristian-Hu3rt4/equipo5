@@ -189,6 +189,7 @@ def siguiente_numero_lista(grupo):
     return max(numeros, default=0) + 1
 
 
+
 def ordenar_alumnos():
     return sorted(
         datos["alumnos"],
@@ -452,13 +453,25 @@ def vista_alumnos(parent):
         tk.Label(v, text="Grupo", bg=BLANCO, fg=AZUL, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=20, pady=(12, 4))
         grupo = ttk.Combobox(v, values=["5° A", "5° B", "5° C"]); grupo.set("5° B"); grupo.pack(fill="x", padx=20)
         def guardar():
-            n = nombre.get().strip(); m = matricula.get().strip()
-            if not n or not m: messagebox.showwarning("Datos incompletos", "Escribe nombre y matricula.", parent=v); return
-            if any(a["id"] == m for a in datos["alumnos"]): messagebox.showerror("Matricula repetida", "Esa matricula ya existe.", parent=v); return
-            datos["alumnos"].append({"id": m, "nombre": n, "grupo": grupo.get()}); guardar_datos(); actualizar(); v.destroy()
+                    n = nombre.get().strip(); m = matricula.get().strip()
+                    if not n or not m: messagebox.showwarning("Datos incompletos", "Escribe nombre y matricula.", parent=v); return
+                    if any(a["id"] == m for a in datos["alumnos"]): messagebox.showerror("Matricula repetida", "Esa matricula ya existe.", parent=v); return
+                    g = grupo.get()
+        numero = siguiente_numero_lista(g)
+        
+        datos["alumnos"].append({
+            "id": m,
+            "nombre": n,
+            "grupo": g,
+            "numero_lista": numero
+        })
+        
+        guardar_datos()
+        actualizar()
+        v.destroy()
         boton(v, "Guardar alumno", guardar).pack(pady=18)
-    boton(parent, "+ Agregar alumno", agregar).pack(anchor="w", padx=24, pady=5)
-    actualizar()
+        boton(parent, "+ Agregar alumno", agregar).pack(anchor="w", padx=24, pady=5)
+        actualizar()
 
 def vista_alumnos_docentes_director(parent):
     titulo(parent, "Alumnos y Docentes", "Solo Dirección puede agregar, ver y eliminar alumnos y docentes.")
@@ -477,24 +490,68 @@ def vista_alumnos_docentes_director(parent):
     e_mat_a = tk.Entry(form_a, bg=INPUT_BG, relief="flat", highlightbackground="#cbd5e1", highlightthickness=1); e_mat_a.pack(fill="x", ipady=7, pady=(2, 8))
     tk.Label(form_a, text="Grupo", bg=BLANCO, fg=AZUL, font=("Segoe UI", 9, "bold")).pack(anchor="w")
     e_grupo_a = ttk.Combobox(form_a, values=["5° A", "5° B", "5° C"]); e_grupo_a.set("5° B"); e_grupo_a.pack(fill="x", pady=(2, 8))
-    tabla_a = ttk.Treeview(col_a, columns=("Matricula", "Nombre", "Grupo"), show="headings", height=8)
-    for c in ("Matricula", "Nombre", "Grupo"): tabla_a.heading(c, text=c)
-    tabla_a.column("Matricula", width=90, anchor="center"); tabla_a.column("Nombre", width=200, anchor="w"); tabla_a.column("Grupo", width=70, anchor="center")
+    tabla_a = ttk.Treeview(
+    col_a,
+    columns=("Numero", "Nombre", "Grupo"),
+    show="headings",
+    height=8
+)
+
+    tabla_a.heading("Numero", text="No. Lista")
+    tabla_a.heading("Nombre", text="Nombre")
+    tabla_a.heading("Grupo", text="Grupo")
+
+    tabla_a.column("Numero", width=75, anchor="center")
+    
+    tabla_a.column("Nombre", width=200, anchor="w")
+    tabla_a.column("Grupo", width=70, anchor="center")
     tabla_a.pack(fill="both", expand=True, padx=12, pady=6)
     def actualizar_alumnos():
         tabla_a.delete(*tabla_a.get_children())
         for a in datos["alumnos"]: tabla_a.insert("", "end", values=(a["id"], a["nombre"], a["grupo"]))
     def guardar_alumno():
-        n = e_nombre_a.get().strip(); m = e_mat_a.get().strip(); g = e_grupo_a.get().strip()
-        if not n or not m: messagebox.showwarning("Datos incompletos", "Escribe nombre y matricula."); return
-        if any(a["id"] == m for a in datos["alumnos"]): messagebox.showerror("Matricula repetida", "Esa matricula ya existe."); return
-        datos["alumnos"].append({"id": m, "nombre": n, "grupo": g}); guardar_datos(); actualizar_alumnos()
-        e_nombre_a.delete(0, "end"); e_mat_a.delete(0, "end")
-        messagebox.showinfo("Alumno agregado", f"{n} se agrego correctamente.")
+     n = e_nombre_a.get().strip()
+     m = e_mat_a.get().strip()
+     g = e_grupo_a.get().strip()
+
+
+     if not n or not m or not g:
+        messagebox.showwarning(
+            "Datos incompletos",
+            "Escribe nombre, matrícula y grupo."
+        )
+        return
+
+     if any(a["id"] == m for a in datos["alumnos"]):
+        messagebox.showerror(
+            "Matrícula repetida",
+            "Esa matrícula ya existe."
+        )
+        return
+
+     numero = siguiente_numero_lista(g)
+
+     datos["alumnos"].append({
+        "id": m,
+        "nombre": n,
+        "grupo": g,
+        "numero_lista": numero
+    })
+
+    guardar_datos()
+    actualizar_alumnos()
+
+    e_nombre_a.delete(0, "end")
+    e_mat_a.delete(0, "end")
+
+    messagebox.showinfo(
+        "Alumno agregado",
+        f"{n} se agregó correctamente.\nNúmero de lista: {numero}"
+    )
     def borrar_alumno():
         sel = tabla_a.selection()
         if not sel: messagebox.showwarning("Selecciona", "Selecciona un alumno para borrar."); return
-        mat = tabla_a.item(sel[0], "values")[0]
+        mat = sel[0]
         datos["alumnos"] = [a for a in datos["alumnos"] if a["id"] != mat]; guardar_datos(); actualizar_alumnos(); messagebox.showinfo("Eliminado", "Alumno eliminado.")
     btns_a = tk.Frame(col_a, bg=BLANCO); btns_a.pack(fill="x", padx=12, pady=(0, 12))
     boton(btns_a, "＋ Agregar Alumno", guardar_alumno, color=VERDE).pack(side="left", fill="x", expand=True, padx=(0, 4))
@@ -515,8 +572,14 @@ def vista_alumnos_docentes_director(parent):
     tabla_d.column("Nombre", width=160, anchor="w"); tabla_d.column("Materia", width=110, anchor="center"); tabla_d.column("Correo", width=180, anchor="w")
     tabla_d.pack(fill="both", expand=True, padx=12, pady=6)
     def actualizar_docentes():
-        tabla_d.delete(*tabla_d.get_children())
-        for d in datos.get("docentes", []): tabla_d.insert("", "end", values=(d["nombre"], d["materia"], d["correo"]))
+      tabla_d.delete(*tabla_d.get_children())
+
+    for d in ordenar_docentes():
+        tabla_d.insert(
+            "",
+            "end",
+            values=(d["nombre"], d["materia"], d["correo"])
+        )
     def guardar_docente():
         n = e_nombre_d.get().strip(); mat = e_materia_d.get().strip(); cor = e_correo_d.get().strip()
         if not n or not mat: messagebox.showwarning("Datos incompletos", "Escribe nombre y materia."); return
