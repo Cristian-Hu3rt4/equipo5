@@ -1,4 +1,3 @@
-
 import tkinter as tk
 import csv
 from tkinter import ttk, messagebox, filedialog
