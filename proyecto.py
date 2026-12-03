@@ -1,3 +1,4 @@
+
 import tkinter as tk
 import csv
 from tkinter import ttk, messagebox, filedialog
@@ -9,17 +10,13 @@ DB_CONFIG = {
     "host": "localhost",
     "user": "root",
     "password": "",
-    "database": "escuela_nezahualcoyotl"
+    "database": "escuela_nezahualcoyotl3"
 }
 
 
 def conectar():
     return mysql.connector.connect(**DB_CONFIG)
 
-
-# =====================================================
-# CREAR Y ACTUALIZAR TABLAS
-# =====================================================
 
 def crear_tablas():
     """Crea las tablas necesarias y adapta docentes para usar grupo."""
@@ -71,6 +68,15 @@ def crear_tablas():
             grupo VARCHAR(50) NOT NULL,
             motivo TEXT NOT NULL,
             texto LONGTEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS notificaciones (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            fecha DATE NOT NULL,
+            tipo VARCHAR(50) NOT NULL,
+            titulo VARCHAR(255) NOT NULL,
+            mensaje TEXT NOT NULL,
+            matricula VARCHAR(50) NULL,
+            leida TINYINT(1) NOT NULL DEFAULT 0
         )"""
     ]
 
@@ -124,7 +130,8 @@ def datos_iniciales():
         "incidencias": [],
         "justificantes": [],
         "reportes": [],
-        "cartas": []
+        "cartas": [],
+        "notificaciones": []
     }
 
 
@@ -245,6 +252,18 @@ def cargar_datos():
                 "grupo": r["grupo"],
                 "motivo": r["motivo"],
                 "texto": r["texto"]
+            })
+
+        # NOTIFICACIONES PARA DIRECCION
+        cur.execute("SELECT * FROM notificaciones ORDER BY id DESC")
+        for r in cur.fetchall():
+            datos["notificaciones"].append({
+                "fecha": convertir_fecha(r["fecha"]),
+                "tipo": r["tipo"],
+                "titulo": r["titulo"],
+                "mensaje": r["mensaje"],
+                "matricula": r["matricula"],
+                "leida": bool(r["leida"])
             })
 
         cur.close()
@@ -379,6 +398,21 @@ def guardar_datos():
                 )
             )
 
+        # NOTIFICACIONES
+        cur.execute("DELETE FROM notificaciones")
+        for n in datos["notificaciones"]:
+            cur.execute(
+                """
+                INSERT INTO notificaciones
+                (fecha, tipo, titulo, mensaje, matricula, leida)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    n["fecha"], n["tipo"], n["titulo"], n["mensaje"],
+                    n.get("matricula"), int(n.get("leida", False))
+                )
+            )
+
         con.commit()
         cur.close()
         con.close()
@@ -458,6 +492,41 @@ def ordenar_docentes():
         datos["docentes"],
         key=lambda d: d.get("nombre", "").casefold()
     )
+
+
+def agregar_notificacion(tipo, titulo_notificacion, mensaje, matricula=None):
+    """Agrega una notificacion persistente para el panel de Direccion."""
+    datos.setdefault("notificaciones", []).append({
+        "fecha": hoy(),
+        "tipo": tipo,
+        "titulo": titulo_notificacion,
+        "mensaje": mensaje,
+        "matricula": matricula,
+        "leida": False
+    })
+
+
+def revisar_alerta_inasistencias(matricula):
+    """Notifica una sola vez cuando el alumno acumula tres faltas."""
+    faltas = sum(
+        1
+        for registros in datos["asistencias"].values()
+        if registros.get(matricula) == "Falta"
+    )
+    ya_notificada = any(
+        n.get("tipo") == "Inasistencias"
+        and str(n.get("matricula")) == str(matricula)
+        for n in datos.get("notificaciones", [])
+    )
+    if faltas >= 3 and not ya_notificada:
+        alumno = alumno_por_id(matricula)
+        if alumno:
+            agregar_notificacion(
+                "Inasistencias",
+                "Alumno con tres inasistencias",
+                f"{alumno['nombre']} ({alumno['grupo']}) acumula {faltas} inasistencias.",
+                matricula
+            )
 
 
 # =====================================================
@@ -548,7 +617,6 @@ style.configure(
 # =====================================================
 
 pantalla_login = tk.Frame(root, bg=FONDO)
-pantalla_director_login = tk.Frame(root, bg=AZUL)
 aplicacion = tk.Frame(root, bg=FONDO)
 
 
@@ -797,7 +865,6 @@ def crear_scroll(parent):
 def cambiar_pantalla(frame):
     for f in (
         pantalla_login,
-        pantalla_director_login,
         aplicacion
     ):
         f.pack_forget()
@@ -831,165 +898,53 @@ def entrada_login(parent, nombre, valor="", password=False):
 
 
 # =====================================================
-# ACCESO DOCENTE
+# LOGIN UNICO PARA DIRECTOR Y DOCENTES
 # =====================================================
 
+# Se conserva el correo institucional configurado para el director.
+CORREO_DIRECTOR = "direccion@nezahualcoyotl.edu.mx"
+
+pantalla_login.configure(bg=AZUL)
 pantalla_login.columnconfigure(0, weight=1)
 pantalla_login.rowconfigure(0, weight=1)
 
 tarjeta = tk.Frame(
     pantalla_login,
     bg=BLANCO,
-    highlightbackground=GRIS_SUAVE,
-    highlightthickness=1
-)
-
-tarjeta.grid(
-    row=0,
-    column=0,
-    padx=0,
-    pady=0,
-    sticky="nsew"
-)
-
-tarjeta.columnconfigure(1, weight=1)
-tarjeta.rowconfigure(0, weight=1)
-
-lateral = tk.Frame(
-    tarjeta,
-    bg=AZUL,
-    width=340
-)
-
-lateral.grid(row=0, column=0, sticky="nsew")
-lateral.grid_propagate(False)
-
-tk.Label(
-    lateral,
-    text="◆",
-    bg=AZUL,
-    fg=DORADO,
-    font=("Segoe UI", 52, "bold")
-).pack(pady=(70, 10))
-
-tk.Label(
-    lateral,
-    text="ESCUELA PRIMARIA\nNEZAHUALCOYOTL",
-    bg=AZUL,
-    fg=BLANCO,
-    font=("Segoe UI", 17, "bold"),
-    justify="center"
-).pack()
-
-tk.Label(
-    lateral,
-    text="Sistema de Gestion Academica",
-    bg=AZUL,
-    fg="#cbd5e1",
-    font=("Segoe UI", 10)
-).pack(pady=15)
-
-form_login = tk.Frame(tarjeta, bg=BLANCO)
-
-form_login.grid(
-    row=0,
-    column=1,
-    sticky="nsew",
-    padx=38,
-    pady=38
-)
-
-tk.Label(
-    form_login,
-    text="Bienvenido de nuevo",
-    bg=BLANCO,
-    fg=AZUL,
-    font=("Segoe UI", 22, "bold")
-).pack(anchor="w")
-
-tk.Label(
-    form_login,
-    text="Acceso para docentes",
-    bg=BLANCO,
-    fg=GRIS,
-    font=("Segoe UI", 10)
-).pack(anchor="w", pady=(3, 20))
-
-usuario_doc = entrada_login(
-    form_login,
-    "CORREO O USUARIO"
-)
-
-clave_doc = entrada_login(
-    form_login,
-    "CONTRASENA",
-    "",
-    True
-)
-
-
-# =====================================================
-# ACCESO DIRECCION
-# =====================================================
-
-caja_dir = tk.Frame(
-    pantalla_director_login,
-    bg=BLANCO,
     highlightbackground=DORADO,
     highlightthickness=2
 )
+tarjeta.grid(row=0, column=0, padx=40, pady=40, sticky="nsew")
+tarjeta.columnconfigure(0, weight=1)
 
-caja_dir.pack(
-    expand=True,
-    fill="both",
-    padx=38,
-    pady=38
-)
-
-tk.Label(
-    caja_dir,
-    text="◆",
-    bg=BLANCO,
-    fg=DORADO,
-    font=("Segoe UI", 32, "bold")
-).pack(pady=(25, 5))
+form_login = tk.Frame(tarjeta, bg=BLANCO)
+form_login.grid(row=0, column=0, sticky="nsew", padx=50, pady=35)
+form_login.columnconfigure(0, weight=1)
 
 tk.Label(
-    caja_dir,
-    text="ESCUELA NEZAHUALCOYOTL",
-    bg=BLANCO,
-    fg=AZUL,
-    font=("Segoe UI", 15, "bold")
-).pack()
+    form_login, text="◆", bg=BLANCO, fg=DORADO,
+    font=("Segoe UI", 30, "bold")
+).pack(pady=(0, 10))
 
 tk.Label(
-    caja_dir,
-    text="PANEL DIRECTIVO",
-    bg=AZUL,
-    fg=BLANCO,
-    font=("Segoe UI", 9, "bold"),
-    padx=15,
-    pady=5
-).pack(pady=10)
+    form_login, text="ESCUELA NEZAHUALCOYOTL",
+    bg=BLANCO, fg=AZUL, font=("Segoe UI", 17, "bold")
+).pack(pady=(0, 14))
 
-form_dir = tk.Frame(caja_dir, bg=BLANCO)
-form_dir.pack(fill="x", padx=45, pady=5)
-
-nombre_dir = entrada_login(
-    form_dir,
-    "NOMBRE DE USUARIO"
+etiqueta_login = tk.Label(
+    form_login, text="ACCESO AL SISTEMA", bg=AZUL, fg=BLANCO,
+    font=("Segoe UI", 9, "bold"), padx=22, pady=9
 )
+etiqueta_login.pack(pady=(0, 18))
 
-correo_dir = entrada_login(
-    form_dir,
-    "CORREO INSTITUCIONAL"
-)
+campos_login = tk.Frame(form_login, bg=BLANCO)
+campos_login.pack(fill="x")
+campos_login.columnconfigure(0, weight=1)
 
-clave_dir = entrada_login(
-    form_dir,
-    "CONTRASENA DIRECTIVA",
-    "",
-    True
+usuario_login = entrada_login(campos_login, "NOMBRE DE USUARIO")
+correo_login = entrada_login(campos_login, "CORREO INSTITUCIONAL")
+contrasena_login = entrada_login(
+    campos_login, "CONTRASEÑA", password=True
 )
 
 
@@ -1116,6 +1071,7 @@ def construir_menu(seccion):
             ("Resumen", "● Resumen general"),
             ("Alumnos y Docentes", "● Alumnos y Docentes"),
             ("Asistencias", "● Asistencias"),
+            ("Notificaciones", "● Notificaciones"),
             ("Cartas", "● Cartas compromiso")
         ]
 
@@ -1160,6 +1116,7 @@ def mostrar_seccion(seccion):
             "Resumen": vista_resumen,
             "Alumnos y Docentes": vista_alumnos_docentes_director,
             "Asistencias": vista_asistencias_director,
+            "Notificaciones": vista_notificaciones_director,
             "Cartas": vista_cartas
         }
 
@@ -1167,58 +1124,59 @@ def mostrar_seccion(seccion):
         vistas[seccion](contenido)
 
 
-def entrar_docente():
-    if usuario_doc.get().strip() and clave_doc.get():
+def entrar_sesion():
+    nombre = usuario_login.get().strip()
+    correo = correo_login.get().strip().lower()
+    contrasena = contrasena_login.get().strip()
+
+    if not correo:
+        messagebox.showwarning(
+            "Acceso",
+            "Escribe tu correo institucional."
+        )
+        return
+
+    # El correo configurado para el director abre el panel directivo.
+    if correo == CORREO_DIRECTOR.strip().lower():
+        if not nombre or not contrasena:
+            messagebox.showwarning(
+                "Datos incompletos",
+                "Para entrar como director, completa el nombre de usuario y la contraseña."
+            )
+            return
+
+        # Se conserva la validación existente del correo del director.
+        # El proyecto aún no almacena una contraseña directiva para compararla.
+        abrir_app("director", "Resumen")
+        return
+
+    # Los docentes siguen entrando con su correo registrado.
+    docente = next(
+        (
+            d for d in datos["docentes"]
+            if str(d.get("correo", "")).strip().lower() == correo
+        ),
+        None
+    )
+
+    if docente:
         abrir_app("docente", "Listas")
     else:
-        messagebox.showwarning(
-            "Acceso",
-            "Completa usuario y contrasena."
+        messagebox.showerror(
+            "Acceso denegado",
+            "El correo no está registrado para el director ni para un docente."
         )
 
 
-def entrar_director():
-    if (
-        nombre_dir.get().strip()
-        and correo_dir.get().strip()
-        and clave_dir.get()
-    ):
-        abrir_app("director", "Resumen")
-    else:
-        messagebox.showwarning(
-            "Acceso",
-            "Completa todos los campos."
-        )
-
-
-boton(
+boton_login = tk.Button(
     form_login,
-    "Ingresar al Sistema",
-    entrar_docente,
-    padx=12
-).pack(anchor="w", pady=(22, 10))
-
-boton(
-    form_login,
-    "Acceso de Direccion",
-    lambda: cambiar_pantalla(pantalla_director_login),
-    color=BLANCO,
-    fg=AZUL
-).pack(anchor="w")
-
-boton(
-    form_dir,
-    "Acceder como Director",
-    entrar_director
-).pack(fill="x", pady=(20, 8))
-
-boton(
-    form_dir,
-    "Volver al acceso docente",
-    lambda: cambiar_pantalla(pantalla_login),
-    color=BLANCO,
-    fg=GRIS
-).pack()
+    text="Acceder",
+    command=entrar_sesion,
+    bg=AZUL, fg=BLANCO, activebackground=AZUL,
+    activeforeground=BLANCO, font=("Segoe UI", 10, "bold"),
+    relief="flat", cursor="hand2", pady=13
+)
+boton_login.pack(fill="x", pady=(22, 10))
 
 
 # =====================================================
@@ -1352,10 +1310,18 @@ def vista_listas(parent):
             return
 
         datos["asistencias"].setdefault(dia, {})
+        estado_anterior = datos["asistencias"][dia].get(matricula)
+        total_notificaciones_anterior = len(datos["notificaciones"])
         datos["asistencias"][dia][matricula] = estado
+        revisar_alerta_inasistencias(matricula)
 
         if guardar_datos():
             actualizar()
+        else:
+            datos["asistencias"][dia][matricula] = estado_anterior
+            if estado_anterior is None:
+                datos["asistencias"][dia].pop(matricula, None)
+            del datos["notificaciones"][total_notificaciones_anterior:]
 
     def actualizar():
         for w in lista_frame.winfo_children():
@@ -1430,7 +1396,10 @@ def vista_alumnos(parent):
         dia = hoy()
 
         datos["asistencias"].setdefault(dia, {})
+        estado_anterior = datos["asistencias"][dia].get(matricula)
+        total_notificaciones_anterior = len(datos["notificaciones"])
         datos["asistencias"][dia][matricula] = estado
+        revisar_alerta_inasistencias(matricula)
 
         if guardar_datos():
             actualizar()
@@ -1438,6 +1407,11 @@ def vista_alumnos(parent):
                 "Listo",
                 f"Se registro: {estado}"
             )
+        else:
+            datos["asistencias"][dia][matricula] = estado_anterior
+            if estado_anterior is None:
+                datos["asistencias"][dia].pop(matricula, None)
+            del datos["notificaciones"][total_notificaciones_anterior:]
 
     def actualizar():
         for w in lista_frame.winfo_children():
@@ -2473,6 +2447,13 @@ def vista_reportes(parent):
             "contenido": c
         })
 
+        reporte = datos["reportes"][-1]
+        agregar_notificacion(
+            "Reporte",
+            f"Nuevo reporte: {t}",
+            f"Se registró un reporte por {reporte['responsable']}: {c}"
+        )
+
         if guardar_datos():
             titulo_reporte.delete(0, "end")
             contenido_reporte.delete("1.0", "end")
@@ -2480,8 +2461,11 @@ def vista_reportes(parent):
 
             messagebox.showinfo(
                 "Reporte",
-                "Reporte guardado correctamente."
+                "Reporte guardado correctamente. Se notificó a Direccion."
             )
+        else:
+            datos["reportes"].pop()
+            datos["notificaciones"].pop()
 
     botones = tk.Frame(form, bg=BLANCO)
     botones.pack(fill="x", pady=10)
@@ -2782,6 +2766,74 @@ def vista_asistencias_director(parent):
 
 
 # =====================================================
+# NOTIFICACIONES DIRECCION
+# =====================================================
+
+def vista_notificaciones_director(parent):
+    titulo(
+        parent,
+        "Notificaciones de Direccion",
+        "Avisos automaticos por tres inasistencias y por cada reporte registrado."
+    )
+
+    barra = tk.Frame(parent, bg=BLANCO)
+    barra.pack(fill="x", padx=24, pady=(0, 6))
+
+    tabla = crear_tabla(
+        parent,
+        ("Fecha", "Tipo", "Notificacion", "Detalle", "Estado"),
+        [105, 120, 230, 430, 90]
+    )
+
+    def actualizar():
+        tabla.delete(*tabla.get_children())
+        for indice, n in enumerate(datos.get("notificaciones", [])):
+            estado = "Leida" if n.get("leida") else "Nueva"
+            tabla.insert(
+                "",
+                "end",
+                iid=str(indice),
+                values=(
+                    fecha_bonita(n["fecha"]),
+                    n["tipo"],
+                    n["titulo"],
+                    n["mensaje"],
+                    estado
+                )
+            )
+
+    def marcar_leida():
+        seleccion = tabla.selection()
+        if not seleccion:
+            messagebox.showwarning("Notificaciones", "Selecciona una notificacion.")
+            return
+        indice = int(seleccion[0])
+        datos["notificaciones"][indice]["leida"] = True
+        if guardar_datos():
+            actualizar()
+        else:
+            datos["notificaciones"][indice]["leida"] = False
+
+    def marcar_todas():
+        anteriores = [n.get("leida", False) for n in datos["notificaciones"]]
+        for n in datos["notificaciones"]:
+            n["leida"] = True
+        if guardar_datos():
+            actualizar()
+        else:
+            for n, valor in zip(datos["notificaciones"], anteriores):
+                n["leida"] = valor
+
+    boton(barra, "Marcar seleccionada como leida", marcar_leida,
+          color="#dbeafe", fg=AZUL).pack(side="left", padx=(0, 8))
+    boton(barra, "Marcar todas como leidas", marcar_todas,
+          color="#eef2f7", fg=AZUL).pack(side="left")
+    boton(barra, "Actualizar", actualizar).pack(side="right")
+
+    actualizar()
+
+
+# =====================================================
 # CARTAS COMPROMISO
 # =====================================================
 
@@ -2969,3 +3021,83 @@ def vista_cartas(parent):
 cambiar_pantalla(pantalla_login)
 
 root.mainloop()
+
+
+
+# =====================================================
+# BASE DE DATOS MYSQL
+# Copia el contenido SQL de las comillas y pegalo en MySQL.
+# =====================================================
+
+MYSQL_SQL = r"""
+CREATE DATABASE IF NOT EXISTS escuela_nezahualcoyotl
+CHARACTER SET utf8mb4
+COLLATE utf8mb4_unicode_ci;
+
+USE escuela_nezahualcoyotl;
+
+CREATE TABLE IF NOT EXISTS alumnos (
+    id VARCHAR(50) PRIMARY KEY,
+    nombre VARCHAR(255) NOT NULL,
+    grupo VARCHAR(50) NOT NULL,
+    numero_lista INT NULL
+);
+
+CREATE TABLE IF NOT EXISTS docentes (
+    id VARCHAR(50) PRIMARY KEY,
+    nombre VARCHAR(255) NOT NULL,
+    grupo VARCHAR(50) NOT NULL,
+    correo VARCHAR(255) DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS asistencias (
+    fecha DATE NOT NULL,
+    matricula VARCHAR(50) NOT NULL,
+    estado VARCHAR(30) NOT NULL,
+    PRIMARY KEY (fecha, matricula)
+);
+
+CREATE TABLE IF NOT EXISTS incidencias (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fecha DATE NOT NULL,
+    matricula VARCHAR(50) NOT NULL,
+    alumno VARCHAR(255) NOT NULL,
+    tipo VARCHAR(80) NOT NULL,
+    descripcion TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS justificantes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    matricula VARCHAR(50) NOT NULL,
+    fecha DATE NOT NULL,
+    motivo TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reportes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fecha DATE NOT NULL,
+    titulo VARCHAR(255) NOT NULL,
+    responsable VARCHAR(100) NOT NULL,
+    contenido TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cartas (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fecha DATE NOT NULL,
+    alumno VARCHAR(255) NOT NULL,
+    tutor VARCHAR(255) NOT NULL,
+    grupo VARCHAR(50) NOT NULL,
+    motivo TEXT NOT NULL,
+    texto LONGTEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notificaciones (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fecha DATE NOT NULL,
+    tipo VARCHAR(50) NOT NULL,
+    titulo VARCHAR(255) NOT NULL,
+    mensaje TEXT NOT NULL,
+    matricula VARCHAR(50) NULL,
+    leida TINYINT(1) NOT NULL DEFAULT 0
+);
+"""
